@@ -60,3 +60,12 @@ site/
 /scratch/
 core
 /dataset-cache/
+
+# NOEON generated data
+/data/processed/
+
+# local agent workspace
+/.openhands/
+
+# generated tokenizer corpus
+/data/corpus/

@@ -1,0 +1,162 @@
+NOEON Engineer seed corpus
+==========================
+
+This file is a small, human-written seed corpus for the NOEON tokenizer. It is
+not a benchmark and it is not a substitute for a production pretraining corpus.
+Its purpose is to give the byte-level BPE trainer coverage of natural language,
+technical prose, source code, punctuation, accents and common mathematical
+notation that are underrepresented in a repository made mostly of Python.
+
+English technical prose
+-----------------------
+
+A decoder-only transformer predicts the next token in a sequence. The model
+embeds each token, adds positional information, and applies a stack of blocks.
+Each block contains an attention operation followed by a feed-forward network,
+with residual connections and normalization around both sublayers. The final
+hidden state is projected onto the vocabulary to produce logits. During causal
+language modeling, the loss is the cross-entropy between the logits at position
+t and the token at position t + 1. The first position has no valid target.
+
+The attention operation lets every position read from earlier positions. A
+causal mask prevents a position from reading the future, which keeps training
+and generation consistent. Multi-head attention splits the model dimension into
+several heads so that different heads can learn different relations. Rotary
+position embeddings rotate query and key vectors by an angle that depends on
+the position, so the dot product depends on relative distance.
+
+Normalization stabilizes activations. RMSNorm scales a vector by the inverse
+root mean square of its entries and learns a per-channel gain. Pre-norm blocks
+apply normalization before attention and before the feed-forward network, which
+usually trains more reliably than post-norm at depth. Initialization matters:
+a small standard deviation keeps activations from exploding at the start of
+training, and a fixed seed makes a run reproducible.
+
+The feed-forward network expands the model dimension, applies a non-linearity,
+and projects back. A common expansion factor is eight thirds, rounded to a
+multiple of two hundred fifty-six for hardware efficiency. Mixture-of-experts
+models replace the dense feed-forward network with several experts and a router.
+The router selects a small number of experts for each token. Sparse models can
+have more parameters than dense models at the same compute budget, but they add
+routing loss, load-balancing concerns and implementation complexity.
+
+Training on a single Tesla T4 requires care. The T4 has sixteen gigabytes of
+memory, tensor cores for float16, and no native bfloat16 support. Mixed
+precision therefore uses float16 autocast with a gradient scaler. Activation
+checkpointing trades compute for memory by recomputing block activations during
+the backward pass. Gradient accumulation reaches a larger effective batch size
+without increasing peak memory. A cosine schedule with warmup is a common
+choice for language-model pretraining.
+
+Evaluation should be honest. Perplexity is the exponential of the mean
+cross-entropy loss per token. Bits per token is the loss divided by the natural
+logarithm of two. A random model has a loss close to the logarithm of the
+vocabulary size, so a loss below that value is weak evidence that learning
+occurred. A checkpoint should not be described as trained unless a real run
+produced it. A benchmark score should not be reported unless the benchmark was
+actually executed.
+
+Data preparation starts with a corpus, a tokenizer and a split. Tokenize each
+document, append an end-of-sequence token, concatenate the token stream, and cut
+fixed-length windows. Keep a held-out validation split that never appears in
+training. Store token ids as unsigned sixteen-bit integers when the vocabulary
+is smaller than sixty-five thousand. Memory-map the arrays so that the dataset
+does not have to fit in RAM. Shuffle window offsets for training and use
+non-overlapping windows for validation.
+
+Français technique
+------------------
+
+Un transformeur décodeur prédit le jeton suivant d'une séquence. Le modèle
+plonge chaque jeton dans un espace vectoriel, ajoute une information de position,
+puis empile des blocs. Chaque bloc contient une attention suivie d'un réseau
+feed-forward, avec des connexions résiduelles et une normalisation. L'état caché
+final est projeté sur le vocabulaire pour produire des logits. En modélisation
+causale, la perte est l'entropie croisée entre les logits à la position t et le
+jeton à la position t + 1. La première position n'a pas de cible valide.
+
+L'attention permet à chaque position de lire les positions précédentes. Un
+masque causal empêche une position de lire le futur, ce qui garde l'entraînement
+et la génération cohérents. L'attention multi-têtes divise la dimension du modèle
+en plusieurs têtes afin que chacune apprenne des relations différentes. Les
+rotations positionnelles font dépendre le produit scalaire de la distance
+relative entre les positions.
+
+La normalisation stabilise les activations. RMSNorm divise un vecteur par la
+racine de la moyenne des carrés de ses composantes et apprend un gain par canal.
+Les blocs de type pre-norm appliquent la normalisation avant l'attention et avant
+le réseau feed-forward. L'initialisation compte : un petit écart-type évite
+l'explosion des activations au début de l'entraînement, et une graine fixe rend
+une exécution reproductible.
+
+Le réseau feed-forward augmente la dimension, applique une non-linéarité, puis
+revient à la dimension du modèle. Un facteur d'expansion courant est de huit
+tiers, arrondi à un multiple de deux cent cinquante-six. Les modèles à mélange
+d'experts remplacent le réseau dense par plusieurs experts et un routeur. Le
+routeur sélectionne un petit nombre d'experts pour chaque jeton. Un modèle
+parcimonieux peut avoir plus de paramètres qu'un modèle dense à budget de calcul
+égal, mais il ajoute une perte de routage, des problèmes d'équilibrage de charge
+et une complexité d'implémentation.
+
+L'entraînement sur une seule Tesla T4 demande de l'attention. La T4 dispose de
+seize gigaoctets de mémoire, de cœurs tensoriels pour le float16 et ne prend pas
+en charge le bfloat16 nativement. La précision mixte utilise donc l'autocast
+float16 avec un gradient scaler. La checkpointing d'activations échange du calcul
+contre de la mémoire en recalculant les activations des blocs pendant la passe
+arrière. L'accumulation de gradients atteint un plus grand lot effectif sans
+augmenter la mémoire de pointe. Un schedule cosinus avec échauffement est un
+choix courant pour le pré-entraînement des modèles de langue.
+
+L'évaluation doit rester honnête. La perplexité est l'exponentielle de la perte
+moyenne par jeton. Les bits par jeton sont la perte divisée par le logarithme
+naturel de deux. Un modèle aléatoire a une perte proche du logarithme de la
+taille du vocabulaire. Un point de contrôle ne doit pas être décrit comme
+entraîné si une exécution réelle ne l'a pas produit. Un score de benchmark ne
+doit pas être annoncé si le benchmark n'a pas été exécuté.
+
+La préparation des données commence par un corpus, un tokenizer et une
+séparation. On tokenise chaque document, on ajoute un jeton de fin de séquence,
+on concatène le flux de jetons et on découpe des fenêtres de longueur fixe. On
+garde une séparation de validation qui n'apparaît jamais dans l'entraînement. On
+stocke les identifiants en entiers non signés de seize bits lorsque le
+vocabulaire contient moins de soixante-cinq mille jetons. On utilise un fichier
+mappé en mémoire pour éviter de charger toutes les données dans la RAM.
+
+Code and notation
+-----------------
+
+```python
+import torch
+from torch import nn
+
+class Block(nn.Module):
+    def __init__(self, d_model: int, n_heads: int):
+        super().__init__()
+        self.norm = nn.LayerNorm(d_model)
+        self.attn = nn.MultiheadAttention(d_model, n_heads, batch_first=True)
+        self.mlp = nn.Sequential(
+            nn.Linear(d_model, 4 * d_model),
+            nn.GELU(),
+            nn.Linear(4 * d_model, d_model),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.norm(x)
+        h, _ = self.attn(h, h, h, need_weights=False, is_causal=True)
+        x = x + h
+        return x + self.mlp(self.norm(x))
+```
+
+```bash
+python -m pip install -e .
+python src/scripts/noeon/train_engineer.py --dry-run
+python src/scripts/noeon/colab_report.py
+```
+
+Mathematical notation: loss = -1/N * sum(log p(y_i | x_<i)); ppl = exp(loss);
+bits_per_token = loss / ln(2); attention(Q, K, V) = softmax(Q K^T / sqrt(d_k)) V;
+RMSNorm(x) = x / sqrt(mean(x^2) + eps) * gamma; lr(t) = lr_min + 0.5 * (lr_max -
+lr_min) * (1 + cos(pi * t / T)).
+
+Symbols and punctuation: ! " # $ % & ' ( ) * + , - . / : ; < = > ? @ [ \ ] ^ _ `
+{ | } ~ € £ ¥ © ® ° ± × ÷ ≈ ≠ ≤ ≥ → ← ↑ ↓ ∞ ∑ ∏ √ ∫ α β γ δ ε θ λ μ π σ τ φ ω

@@ -1,0 +1,11 @@
+NOEON-core
+Copyright 2026 Frankenstein-Labs
+
+This product includes software developed by the Allen Institute for AI
+(OLMo-core, https://github.com/allenai/Olmo-core), licensed under the
+Apache License, Version 2.0. The upstream source is vendored at the audited
+revision used for the Phase 1 architecture (`adeccd3`).
+
+NOEON-owned additions (configurations, tokenizer, data pipeline, training
+recipe, tests and documentation) are also released under the Apache License,
+Version 2.0. See LICENSE and THIRD_PARTY_NOTICES.md.

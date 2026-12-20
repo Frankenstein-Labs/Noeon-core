@@ -3,18 +3,19 @@ requires = ["setuptools", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ai2-olmo-core"
+name = "noeon-core"
 dynamic = ["version"]
 readme = "README.md"
-description = "Core training module for the Open Language Model (OLMo)"
+description = "NOEON-core: an independent transformer foundation with NOEON configurations, tokenizer, data pipeline and Colab T4 recipe"
 authors = [
-    { name = "Allen Institute for Artificial Intelligence", email = "olmo@allenai.org" },
+    { name = "Frankenstein-Labs" },
 ]
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 dependencies = [
     "numpy",
     "torch>=2.10.0,<2.14",
+    "tokenizers>=0.15",
     "cached-path>=1.7.2",
     "filelock>=3.4,<4.0",
     "requests",
@@ -29,9 +30,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/allenai/Olmo-core"
-Documentation = "https://olmo-core.readthedocs.io/en/latest/"
-Changelog = "https://github.com/allenai/Olmo-core/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/Frankenstein-Labs/Noeon-core"
+Changelog = "https://github.com/Frankenstein-Labs/Noeon-core/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = [
@@ -88,7 +88,7 @@ profiling = ["nvtx"]
 torchao = ["torchao==0.15.0"]
 transformers = ["transformers>=5.4.0"]
 wandb = ["wandb"]
-all = ["ai2-olmo-core[dev,beaker,comet,dion,eval,fa4,fla,profiling,torchao,transformers,wandb]"]
+all = ["noeon-core[dev,beaker,comet,dion,eval,fa4,fla,profiling,torchao,transformers,wandb]"]
 
 [tool.uv.sources]
 dion = { git = "https://github.com/microsoft/dion.git", rev = "e64832041d8e01989abf609c9550f6307efbff2a" }
@@ -101,9 +101,13 @@ environments = [
 
 [tool.setuptools]
 include-package-data = true
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
 
 [tool.setuptools.package-data]
+noeon_core = [
+    "py.typed",
+    "tokenizer/artifacts/*.json",
+]
 olmo_core = [
     "py.typed",
     "*.txt",
@@ -116,11 +120,11 @@ olmo_core = [
 ]
 
 [tool.setuptools.dynamic]
-version = { attr = "olmo_core.version.VERSION" }
+version = { attr = "noeon_core.version.VERSION" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["olmo_core*"]
+include = ["olmo_core*", "noeon_core*"]
 exclude = []
 
 [tool.black]

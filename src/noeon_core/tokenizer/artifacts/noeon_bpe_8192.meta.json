@@ -1,0 +1,25 @@
+{
+  "corpus_bytes": 11684503,
+  "corpus_path": "data/corpus/noeon_corpus.txt",
+  "corpus_sha256": "681ac682c7e297023b6dfcc00b7ea9c3b6437dbcf1ab977a05f59cde7b12b7d0",
+  "downloaded_weights": false,
+  "format": "tokenizers.BPE/ByteLevel",
+  "min_frequency": 2,
+  "name": "noeon-engineer-bpe",
+  "special_token_ids": {
+    "<bos>": 1,
+    "<eos>": 2,
+    "<pad>": 0,
+    "<unk>": 3
+  },
+  "special_tokens": [
+    "<pad>",
+    "<bos>",
+    "<eos>",
+    "<unk>"
+  ],
+  "tokenizers_version": "0.22.2",
+  "trained_from_scratch": true,
+  "version": "0.1.0",
+  "vocab_size": 8192
+}

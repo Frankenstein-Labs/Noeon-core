@@ -1,188 +1,168 @@
-<div align="center">
-  <!-- <img src="https://github.com/allenai/OLMo/assets/8812459/774ac485-a535-4768-8f7c-db7be20f5cc3" width="300"/> -->
-  <img src="https://huggingface.co/datasets/allenai/blog-images/resolve/main/olmo2/olmo.png" alt="OLMo Logo" width="280" style="margin-left:'auto' margin-right:'auto' display:'block'"/>
-  <br>
-  <h1>Olmo-core</h1>
-  <h4>Building blocks for OLMo modeling and training</h4>
-</div>
-<p align="center">
-  <a href="https://olmo-core.readthedocs.io/en/latest/">
-    <img alt="Docs" src="https://img.shields.io/badge/API-docs-red">
-  </a>
-  <a href="https://github.com/allenai/Olmo-core/tree/main/src/examples">
-    <img alt="Examples" src="https://img.shields.io/badge/API-examples-994B00">
-  </a>
-  <a href="https://github.com/allenai/Olmo-core/releases/tag/v1.9.0">
-    <img alt="Pypi" src="https://img.shields.io/pypi/v/ai2-olmo-core.svg">
-  </a>
-  <a href="https://github.com/allenai/Olmo-core/blob/main/LICENSE">
-    <img alt="GitHub License" src="https://img.shields.io/github/license/allenai/OLMo">
-  </a>
-  <a href="https://arxiv.org/pdf/2501.00656.pdf">
-    <img alt="Paper URL" src="https://img.shields.io/badge/arxiv-2402.00838-orange">
-  </a>
-  <a href="https://playground.allenai.org">
-    <img alt="Playground" src="https://img.shields.io/badge/Ai2-Playground-F0529C">
-  </a>
-  <a href="https://discord.gg/sZq3jTNVNG">
-    <img alt="Discord" src="https://img.shields.io/badge/Discord%20-%20blue?style=flat&logo=discord&label=Ai2&color=%235B65E9">
-  </a>
-</p>
+# NOEON-core
 
-## Installation
+**An independent transformer foundation from Frankenstein-Labs.**
 
-First install [PyTorch](https://pytorch.org) according to the instructions specific to your operating system and hardware.
+NOEON-core keeps the audited transformer engine of OLMo-core (attention,
+normalization, RoPE, initialization, LM head) and builds a NOEON-owned layer on
+top: configurations, tokenizer, data pipeline, Colab T4 recipe, tests and
+documentation. The goal is a small, understandable, reproducible base for the
+NOEON model family, starting with a dense decoder-only model and leaving a
+concrete path to mixture-of-experts.
 
-For development, we recommend installing from source:
+> **Status: Phase 1 — architecture and mechanism.**
+> The reference model is randomly initialized. No pretraining run was executed
+> for this delivery, no checkpoint is published, and no benchmark score is
+> claimed. The Colab memory numbers are analytic estimates, not T4 measurements.
 
-```bash
-git clone https://github.com/allenai/Olmo-core.git
-cd Olmo-core
-pip install -e .[all]
-```
-Or you can install from PyPI with:
+## What is in the box
 
-```bash
-pip install ai2-olmo-core
-```
+| Area | Component | Origin |
+| --- | --- | --- |
+| Engine | Dense transformer block, attention backends, RMSNorm, RoPE, SwiGLU, LM head | `olmo_core` (Apache-2.0) |
+| NOEON API | `noeon_core.nn.NoeonDenseConfig`, `NoeonEngineer` | `noeon_core` |
+| Tokenizer | Byte-level BPE, 8,192 tokens, trained from scratch | `noeon_core.tokenizer` |
+| Data | Repository corpus builder, `uint16` token arrays, deterministic windows | `noeon_core.data` |
+| Recipe | Colab T4 fp16 recipe, activation checkpointing, reference trainer | `noeon_core.train` |
+| Future | Buildable MoE configuration mapped to OLMo-core MoE blocks | `noeon_core.nn.NoeonMoEConfig` |
 
-There are a number of optional dependencies that must be installed to use certain functionality as well, including:
+## NOEON Engineer (dense reference model)
 
-- [flash-attn](https://github.com/Dao-AILab/flash-attention), [ring-flash-attn](https://github.com/zhuzilin/ring-flash-attention), and [TransformerEngine](https://github.com/NVIDIA/TransformerEngine) for the corresponding attention backends.
-- [Liger-Kernel](https://github.com/linkedin/Liger-Kernel) for a low-memory "fused-linear" loss implementation.
-- [torchao](https://github.com/pytorch/ao) for float8 training.
-- [grouped_gemm](https://github.com/tgale96/grouped_gemm) for dropless mixture-of-experts (MoE) models. You may need to compile from source until [PR #21](https://github.com/tgale96/grouped_gemm/pull/21) is released (post v0.1.6).
-- [QuACK](https://github.com/Dao-AILab/quack) for some CuTe-based kernels.
+| Property | Value |
+| --- | --- |
+| Architecture | Decoder-only transformer, pre-norm |
+| Parameters | **135,834,496** |
+| Non-embedding parameters | 128,494,464 |
+| Layers | 12 |
+| Model width | 896 |
+| Attention heads | 14 (head dim 64) |
+| Feed-forward width | 2,560 (SwiGLU, 8/3 expansion) |
+| Vocabulary | 8,192 |
+| Context window | 1,024 tokens |
+| Normalization | RMSNorm, eps 1e-6, QK norm enabled |
+| Position encoding | RoPE, theta 500,000 |
+| Attention backend | portable PyTorch SDPA by default |
+| Initialization | random, seeded by `init_seed`, no external weights |
 
-The published [Docker images](https://github.com/orgs/allenai/packages?repo_name=Olmo-core) contain all core and optional dependencies, and are regularly tested on our in-house H100 clusters.
-But there are several things to keep in mind if you intend to use these images:
-
-- They do not come with the Olmo-core package installed, only its dependencies, to accommodate for regular code changes.
-- They may not work on your own cluster if you have different hardware or driver/CUDA versions.
-
-If the published images do not work for your use-case for any of the above reasons, you could adapt our [Dockerfile](https://github.com/allenai/Olmo-core/blob/main/src/Dockerfile) to build your own images.
-
-## Official training scripts
-
-Official training scripts for released models can be found in [`src/scripts/official/`](https://github.com/allenai/Olmo-core/tree/main/src/scripts/official).
-
-These scripts are meant to be launched with ``torchrun``, or with Olmo-core's Beaker launch CLI if you have access to Beaker.
-
-For example:
+## Quickstart
 
 ```bash
-torchrun --nproc-per-node=8 src/scripts/official/OLMo2/OLMo-2-0325-32B-train.py \
-  --save-folder=/path/to/save/checkpoints
-```
-
-You can override most configuration options from the command-line. For example, to override the learning rate you could launch the script like this:
-
-```bash
-torchrun --nproc-per-node=8 src/scripts/official/OLMo2/OLMo-2-0325-32B-train.py \
-  --save-folder=/path/to/save/checkpoints \
-  --train_module.optim.lr=6e-3
-```
-
-To continue annealing from a checkpoint, we use a separate script which can be launched like this:
-
-```bash
-torchrun --nproc-per-node=8 src/scripts/official/OLMo2/OLMo-2-0325-32B-anneal.py \
-  --save-folder=/path/to/save/checkpoints \
-  --checkpoint=https://storage.googleapis.com/ai2-llm/peteish32/step721901
-```
-
-### Available Training Scripts
-
-| Model Family | Directory | Description |
-|--------------|-----------|-------------|
-| **OLMo-2** | [`src/scripts/official/OLMo2/`](https://github.com/allenai/Olmo-core/tree/main/src/scripts/official/OLMo2) | Training scripts and model card for OLMo-2 32B models |
-| **OLMo-3** | [`src/scripts/official/OLMo3/`](https://github.com/allenai/Olmo-core/tree/main/src/scripts/official/OLMo3) | Training scripts and model cards for OLMo-3 7B and 32B models |
-
-## Inference
-
-### With Hugging Face Transformers
-
-You can use our Hugging Face [transformers](https://github.com/huggingface/transformers) integration to run inference on the OLMo checkpoints:
-
-```bash
-pip install transformers>=4.57.0
+git clone https://github.com/Frankenstein-Labs/Noeon-core.git
+cd Noeon-core
+pip install -e .
 ```
 
 ```python
-from transformers import AutoModelForCausalLM, AutoTokenizer
-olmo = AutoModelForCausalLM.from_pretrained("allenai/Olmo-3-1125-32B")
-tokenizer = AutoTokenizer.from_pretrained("allenai/Olmo-3-1125-32B")
-message = ["Language modeling is "]
-inputs = tokenizer(message, return_tensors='pt', return_token_type_ids=False)
-# inputs = {k: v.to('cuda') for k,v in inputs.items()} # optional verifying cuda
-# olmo = olmo.to('cuda')
-response = olmo.generate(**inputs, max_new_tokens=100, do_sample=True, temperature=1.0, top_p=0.7)
-print(tokenizer.batch_decode(response, skip_special_tokens=True)[0])
+import torch
+from noeon_core.nn import NoeonDenseConfig
+from noeon_core.tokenizer import NoeonTokenizer
+
+tokenizer = NoeonTokenizer.load()
+config = NoeonDenseConfig()
+model = config.build(tokenizer=tokenizer)
+
+print(f"{model.num_params:,d} parameters")
+ids = torch.tensor([tokenizer.encode("NOEON Engineer", add_bos=True)])
+logits = model(ids)
+print(logits.shape)  # (1, seq_len, 8192)
 ```
 
-Alternatively, with the Hugging Face pipeline abstraction:
+The model is randomly initialized. `NoeonTokenizer.load()` reads the committed
+artifact and never downloads a vocabulary.
 
-```python
-from transformers import pipeline
-olmo_pipe = pipeline("text-generation", model="allenai/Olmo-3-1125-32B")
-print(olmo_pipe("Language modeling is"))
-```
+## Tokenizer and data
 
-### With vLLM
-
-[vLLM](https://docs.vllm.ai/en/latest/) provides high-throughput inference for OLMo models. You can use it for offline batched inference:
+The tokenizer is a byte-level BPE model trained from scratch on a deterministic
+corpus built from this repository plus `data/noeon_seed_corpus.txt`. The seed
+text covers English, French, code, accents, punctuation and mathematical symbols.
+Byte-level fallback guarantees that any UTF-8 string round-trips.
 
 ```bash
-pip install vllm>=0.11.0
+# Rebuild the corpus and retrain the tokenizer (deterministic).
+python src/scripts/noeon/train_tokenizer.py --rebuild-corpus
+
+# Tokenize the corpus into memory-mappable uint16 arrays.
+python src/scripts/noeon/prepare_data.py
 ```
 
-```python
-from vllm import LLM, SamplingParams
-llm = LLM(model="allenai/Olmo-3-1125-32B")
-sampling_params = SamplingParams(temperature=1.0, top_p=0.7)
-prompts = ["Language modeling is"]
-outputs = llm.generate(prompts, sampling_params)
-for output in outputs:
-    prompt = output.prompt
-    generated_text = output.outputs[0].text
-    print(f"Prompt: {prompt!r}, Generated text: {generated_text!r}")
-```
+## Colab Tesla T4 (16 GB)
 
-For more details, see the [vLLM documentation](https://docs.vllm.ai/en/latest/getting_started/quickstart/#offline-batched-inference).
+The recipe uses fp16 autocast, a gradient scaler, gradient accumulation and
+activation checkpointing:
 
-### With Olmo-core (beta)
-
-Autoregressive generation is supported directly in Olmo-core. Using this capability, we provide a chat-loop demo that can be used to interact with models in an interactive chat session:
+| Setting | Value |
+| --- | --- |
+| Sequence length | 1,024 |
+| Micro-batch | 8 |
+| Gradient accumulation | 4 |
+| Tokens per optimizer step | 32,768 |
+| Optimizer | AdamW, lr 3e-4, cosine decay with warmup |
+| Estimated peak memory | **3.79 GiB** of a 15 GiB usable budget |
+| Measured on a T4 | **No** — analytic estimate |
 
 ```bash
-python -m olmo_core.generate.chat https://olmo-checkpoints.org/ai2-llm/Olmo-3-1025-7B/stage3/step11921/ --max-new-tokens 512
+# Print the parameter and memory report. This does not train.
+python src/scripts/noeon/colab_report.py
+
+# Build the model and datasets, print the report, and exit.
+python src/scripts/noeon/train_engineer.py
+
+# Evaluate the random-init baseline. This is not a trained model.
+python src/scripts/noeon/eval_engineer.py --seq-len 1024 --batch-size 4 --max-batches 20
+
+# Real training is explicit and requires CUDA.
+python src/scripts/noeon/train_engineer.py --execute --max-steps 5000
 ```
 
-## Evaluation
+The notebook `notebooks/noeon_engineer_colab_t4.ipynb` performs the same
+compatibility and mechanism checks. It does not start training.
 
-Additional tools for evaluating OLMo models are available at the [OLMo Eval](https://github.com/allenai/OLMo-eval) and [olmes](https://github.com/allenai/olmes) repositories.
+## Tests
 
-## Development
-
-The Python library source code is located in `src/olmo_core`. The corresponding tests are located in `src/test`. The library docs are located in `docs`. You can build the docs locally with `make docs`.
-
-Code checks:
-
-- We use `pytest` to run tests. You can run all tests with `pytest -v src/test`. You can also point `pytest` at a specific test file to run it individually.
-- We use `isort` and `black` for code formatting. Ideally you should integrate these into your editor, but you can also run them manually or configure them with a pre-commit hook. To validate that all files are formatted correctly, run `make style-check`.
-- We use `ruff` as our primary linter. You can run it with `make lint-check`.
-- We use `mypy` as our type checker. You can run it with `make type-check`.
-
-## Citing
-
-```bibtex
-@misc{olmo20242olmo2furious,
-      title={{2 OLMo 2 Furious}},
-      author={{Team OLMo} and Pete Walsh and Luca Soldaini and Dirk Groeneveld and Kyle Lo and Shane Arora and Akshita Bhagia and Yuling Gu and Shengyi Huang and Matt Jordan and Nathan Lambert and Dustin Schwenk and Oyvind Tafjord and Taira Anderson and David Atkinson and Faeze Brahman and Christopher Clark and Pradeep Dasigi and Nouha Dziri and Michal Guerquin and Hamish Ivison and Pang Wei Koh and Jiacheng Liu and Saumya Malik and William Merrill and Lester James V. Miranda and Jacob Morrison and Tyler Murray and Crystal Nam and Valentina Pyatkin and Aman Rangapur and Michael Schmitz and Sam Skjonsberg and David Wadden and Christopher Wilhelm and Michael Wilson and Luke Zettlemoyer and Ali Farhadi and Noah A. Smith and Hannaneh Hajishirzi},
-      year={2024},
-      eprint={2501.00656},
-      archivePrefix={arXiv},
-      primaryClass={cs.CL},
-      url={https://arxiv.org/abs/2501.00656},
-}
+```bash
+pytest src/test/noeon -q
 ```
+
+The suite covers configuration validation, parameter counts, deterministic
+initialization, causal masking, tokenizer round-trips, data windowing, the
+reference trainer, checkpoint round-trips and notebook validity. GPU tests are
+marked `gpu` and skipped when CUDA is unavailable.
+
+## Repository layout
+
+```text
+src/noeon_core/          NOEON-owned package
+  nn/                    dense and MoE configurations, model facade
+  tokenizer/             byte-level BPE wrapper and committed artifact
+  data/                  corpus preparation and token windows
+  train/                 T4 recipe, evaluation, reference trainer
+  registry.py            component provenance table
+src/olmo_core/           vendored transformer engine (Apache-2.0)
+src/scripts/noeon/       corpus, tokenizer, data, train, eval, report CLIs
+src/test/noeon/          NOEON test suite
+docs/noeon/              Phase 1 architecture and MoE plan
+data/noeon_seed_corpus.txt
+notebooks/noeon_engineer_colab_t4.ipynb
+```
+
+## Phase 2: mixture of experts
+
+`NoeonMoEConfig` is a real, buildable configuration that maps NOEON
+hyper-parameters onto OLMo-core's MoE blocks. Phase 1 validates construction and
+parameter accounting only. The routed forward pass requires OLMo-core's CUDA MoE
+kernels and was not exercised here. See [`docs/noeon/MOE_PLAN.md`](docs/noeon/MOE_PLAN.md).
+
+## Provenance and license
+
+NOEON-core is released under the Apache License 2.0. The `olmo_core` package is
+a vendored copy of [OLMo-core](https://github.com/allenai/Olmo-core), copyright
+The Allen Institute for AI, also under Apache-2.0. See `NOTICE` and
+`THIRD_PARTY_NOTICES.md`.
+
+## Limitations
+
+- No pretrained checkpoint and no completed pretraining run.
+- The T4 memory figure is analytic; it must be confirmed on a real T4.
+- MoE construction is validated; the MoE forward pass is not.
+- The tokenizer corpus is a repository corpus, not a production pretraining
+  corpus. Tokenizer quality is measured only by round-trip and compression
+  checks, not by downstream task performance.

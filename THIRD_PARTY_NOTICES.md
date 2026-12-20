@@ -7,6 +7,19 @@ cover third-party source included in this repository. Each entry identifies the
 local code and its upstream source, together with the applicable copyright and
 license text.
 
+## Apache License 2.0
+
+### OLMo-core
+
+Source: <https://github.com/allenai/Olmo-core>
+
+Copyright 2026 The Allen Institute for Artificial Intelligence.
+
+The `olmo_core` package in this repository is a vendored copy of OLMo-core at
+the audited Phase 1 revision (`adeccd3`). It is reused under the Apache
+License, Version 2.0. NOEON-core's `noeon_core` package builds on that engine.
+See `LICENSE` for the full license text.
+
 ## MIT License
 
 ### Flash Linear Attention
