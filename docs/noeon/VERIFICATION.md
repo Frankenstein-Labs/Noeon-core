@@ -7,16 +7,25 @@ what was not. It is a lab notebook, not a marketing page.
 
 | Item | Value |
 | --- | --- |
-| CPU | 4 cores |
-| RAM | ~16 GB |
-| GPU | none |
-| Python | 3.13 |
-| PyTorch | 2.13.0+cpu |
+| CPU (local) | 4 cores |
+| RAM (local) | ~16 GB |
+| GPU (local) | none |
+| Python (local) | 3.13.15 |
+| PyTorch (local) | 2.13.0+cpu |
+| GPU (remote audit) | Tesla T4, 14.56 GiB, CUDA 13.0 |
+| Python (T4) | 3.13.18 |
+| PyTorch (T4) | 2.14.1+cu130 |
 | `dion` | 0.22.2 |
-| CUDA / TransformerEngine | unavailable |
+| CUDA / TransformerEngine | T4 CUDA available; TransformerEngine unavailable |
 
-Because no GPU was present, the T4 recipe was validated by construction, shape
-checks and analytic memory estimates. It was not run on a T4.
+Phase 1.1 was first audited on CPU. The same suite and a full-size model audit
+were then executed on a Colab Tesla T4. The T4 figures below are measured; they
+are not estimates. The model was not pretrained.
+
+Colab's PyTorch 2.14.1 is outside the package's declared `torch>=2.10,<2.14`
+range. The T4 run used the repository through `PYTHONPATH` without reinstalling
+torch, and all tests passed; the dependency bound should still be revisited
+before publishing a T4-specific wheel.
 
 ## Test suite
 
@@ -24,13 +33,20 @@ checks and analytic memory estimates. It was not run on a T4.
 pytest src/test/noeon -q
 ```
 
-Result:
+Local result:
 
 ```text
 48 passed, 2 skipped
 ```
 
-The two skipped tests are GPU-only (`@pytest.mark.gpu`).
+T4 result:
+
+```text
+50 passed, 1 warning in 13.18s
+```
+
+The two tests skipped locally are the GPU-only tests (`@pytest.mark.gpu`); both
+ran and passed on the T4.
 
 Coverage:
 
@@ -87,12 +103,13 @@ deterministic for this corpus and `tokenizers` version.
 | Total parameters | 135,834,496 |
 | Non-embedding parameters | 128,494,464 |
 | Token embedding | 7,340,032 |
-| Attention blocks | 38,567,424 |
-| SwiGLU MLPs | 82,586,112 |
+| Attention blocks (projections + norms) | 38,567,424 |
+| SwiGLU MLPs (projections + block norms) | 82,586,112 |
 | Final norm + LM head | 7,340,928 |
 
 These values come from `TransformerConfig.num_params` and a state-dict sum, and
-they agree.
+they agree. The MLP row includes 10,752 block-normalization parameters; the
+projection-only MLP count is 82,575,360.
 
 ### Random-init forward pass
 
@@ -120,6 +137,81 @@ and the model is **not** trained.
 The causal check changes only the final token. Earlier logits differ by exactly
 `0.0`, and the final position changes. This confirms the causal mask.
 
+## T4 GPU audit
+
+The audit ran on a Colab Tesla T4 with 14.563 GiB, compute capability 7.5,
+PyTorch 2.14.1+cu130 and CUDA 13.0. TransformerEngine was unavailable, so the
+model used the torch attention backend. The full suite passed: **50 passed**.
+
+### Full-size model
+
+| Item | Value |
+| --- | ---: |
+| Direct `sum(p.numel())` | 135,834,496 |
+| Config `num_params` | 135,834,496 |
+| Trainable parameters | 135,834,496 |
+| Embedding parameters | 7,340,032 |
+| Non-embedding parameters | 128,494,464 |
+| Allocated weights | 0.506 GiB |
+
+The direct count matches the configuration exactly. Two models built with the
+same seed had identical probe tensors; a model built with a different seed
+differed. No checkpoint or pretrained weight was loaded.
+
+### fp16 forward and backward
+
+Input shape `(2, 256)`, labels shifted by one token:
+
+| Item | Value |
+| --- | ---: |
+| Loss | 9.1676 |
+| Loss finite | yes |
+| Logits shape | `(2, 256, 8192)` |
+| Gradient norm | 6.7970 |
+| Gradients finite and non-zero | yes |
+| Peak allocated memory | 1.2061 GiB |
+| Forward + backward time | 0.2709 s |
+
+The time is a single smoke measurement, not a throughput benchmark.
+
+### Reference trainer smoke test
+
+The reference trainer ran two real optimizer steps with micro-batch 2,
+gradient accumulation 2, sequence length 256, fp16 autocast and activation
+checkpointing.
+
+| Item | Value |
+| --- | ---: |
+| Optimizer steps | 2 |
+| Tokens seen | 2,048 |
+| Training losses | 9.1908, 9.1738 |
+| Validation losses | 9.1095, 9.0736 |
+| Peak allocated memory | 2.5236 GiB |
+| Wall time | 0.8851 s |
+
+All losses were finite. This validates the loop mechanics; it is **not** a
+pretraining run and the losses are **not** model-quality results.
+
+The causal check returned `earlier_max_abs_diff = 0.0` and
+`final_max_abs_diff = 1.5134`. A random-init validation baseline on 1,024
+tokens returned loss 9.1156, perplexity 9,095.84 and 13.1510 bits/token. These
+are random-init numbers, not quality results.
+
+### End-to-end script run
+
+The repository scripts were executed on the T4 in sequence:
+
+| Script | Result |
+| --- | --- |
+| `build_corpus.py` | 11,689,194 bytes, SHA-256 `1910082a6f62c4430540ecff795f546472e9da7d73b21fe5f8a5627f5f7eb8b1` |
+| `prepare_data.py --max-tokens 4000000` | 870 documents, 3,495,233 tokens, train 3,460,096, validation 35,137 |
+| `train_engineer.py --execute --max-steps 2` | micro-batch 8, accumulation 4, sequence 1024, 65,536 tokens, last loss 9.0643, grad norm 8.0508 |
+| `eval_engineer.py --checkpoint step-2.pt --max-batches 2` | loss 8.8810, perplexity 7,194.16, 12.8126 bits/token, 8,192 tokens |
+| `colab_report.py --json` | analytic peak 3.786 GiB, fits the 15 GiB budget |
+
+The checkpoint existed only on the ephemeral Colab VM and was not published.
+The two optimizer steps are a smoke test, not a training run.
+
 ## Colab T4 estimate
 
 Command:
@@ -142,8 +234,10 @@ Observed:
 | Budget | 15.000 |
 | Headroom | 11.214 |
 
-`measured_on_t4 = False`. The estimate assumes fp32 master weights and
-gradients, two AdamW moments, one layer-boundary activation per block, 2-byte
+`measured_on_t4 = False` because this report is analytic. The separate T4 audit
+measured 2.5236 GiB peak for the 2×256 trainer smoke and 1.2061 GiB for a 2×256
+forward/backward pass. The estimate assumes fp32 master weights and gradients,
+two AdamW moments, one layer-boundary activation per block, 2-byte
 activations/logits, a 1.15× fragmentation factor and a 1 GiB reserve.
 
 ## MoE configuration
@@ -162,10 +256,10 @@ Observed:
 383646592 135920512
 ```
 
-Construction and parameter accounting work. The routed forward pass was **not**
-executed: OLMo-core's MoE path requires CUDA kernels that are absent in this
-environment. `NoeonMoEConfig.tiny_moe()` builds a 164,672-parameter model for
-configuration tests, but its forward pass is also not run.
+Construction and parameter accounting work. On the T4, `tiny_moe()` built a
+164,672-parameter model (115,520 active) and completed a finite fp16 forward
+pass with loss 5.4572. The full `active_135m()` routed forward/backward was
+**not** executed; that path still needs validation.
 
 ## Reference trainer
 
@@ -181,10 +275,9 @@ values are not reported as model quality.
 
 ## What was not done
 
-- No pretraining run on the full corpus.
-- No checkpoint published.
-- No T4 execution or measured T4 memory.
-- No MoE forward/backward pass.
+- No pretraining run on the full corpus; only two optimizer steps as a smoke test.
+- No checkpoint published; the smoke checkpoint existed only on the ephemeral Colab VM.
+- No full `active_135m()` MoE forward/backward pass.
 - No downstream benchmark or task evaluation.
 - No claim that the tokenizer is better than any other tokenizer.
 
@@ -208,5 +301,17 @@ python src/scripts/noeon/prepare_data.py
 python src/scripts/noeon/colab_report.py
 python src/scripts/noeon/train_engineer.py
 python src/scripts/noeon/eval_engineer.py --seq-len 128 --batch-size 1 --max-batches 1
+pytest src/test/noeon -q
+```
+
+T4 smoke sequence used in the audit:
+
+```bash
+python src/scripts/noeon/build_corpus.py
+python src/scripts/noeon/prepare_data.py --max-tokens 4000000
+python src/scripts/noeon/train_engineer.py --execute --max-steps 2 \
+  --checkpoint-dir /content/noeon-checkpoints --checkpoint-interval 1
+python src/scripts/noeon/eval_engineer.py \
+  --checkpoint /content/noeon-checkpoints/step-2.pt --max-batches 2
 pytest src/test/noeon -q
 ```
