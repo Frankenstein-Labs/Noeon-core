@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## NOEON-core 0.1.0 (Phase 1) — 2026-12-20
+
+### Added
+
+- `noeon_core` package: NOEON-owned namespace over the vendored OLMo-core
+  transformer engine.
+- `NoeonDenseConfig` / `NoeonEngineer`: 135,834,496-parameter dense decoder-only
+  model with random, seeded initialization and no download path.
+- `NoeonMoEConfig`: buildable Phase 2 mixture-of-experts configuration mapped to
+  OLMo-core MoE blocks.
+- `NoeonTokenizer`: byte-level BPE tokenizer with an 8,192-token vocabulary,
+  trained from scratch on a deterministic repository corpus.
+- `noeon_core.data`: corpus builder, `uint16` token arrays and deterministic
+  train/validation windows.
+- `noeon_core.train`: Colab Tesla T4 fp16 recipe, analytic memory estimate,
+  evaluation metrics, causal sanity check and reference trainer.
+- NOEON scripts, Colab notebook, Phase 1 architecture/verification docs and a
+  48-test CPU suite.
+- Package rebrand to `noeon-core`, provenance registry, NOTICE and upstream
+  Apache-2.0 attribution.
+
 ## Unreleased
 
 ### Added
