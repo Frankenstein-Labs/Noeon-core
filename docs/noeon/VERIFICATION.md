@@ -304,6 +304,11 @@ python src/scripts/noeon/eval_engineer.py --seq-len 128 --batch-size 1 --max-bat
 pytest src/test/noeon -q
 ```
 
+Hugging Face mirrors:
+
+- Model/source snapshot: https://huggingface.co/Cortex-SuperLab/Noeon-core
+- Dataset: https://huggingface.co/datasets/Cortex-SuperLab/Noeon-core-data
+
 T4 smoke sequence used in the audit:
 
 ```bash

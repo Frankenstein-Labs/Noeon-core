@@ -97,7 +97,7 @@ activation checkpointing:
 | Tokens per optimizer step | 32,768 |
 | Optimizer | AdamW, lr 3e-4, cosine decay with warmup |
 | Estimated peak memory | **3.79 GiB** of a 15 GiB usable budget |
-| Measured on a T4 | **No** — analytic estimate |
+| Measured on a T4 | **Smoke test only** — 2.5236 GiB peak for a 2×256 trainer run |
 
 ```bash
 # Print the parameter and memory report. This does not train.
@@ -148,8 +148,16 @@ notebooks/noeon_engineer_colab_t4.ipynb
 
 `NoeonMoEConfig` is a real, buildable configuration that maps NOEON
 hyper-parameters onto OLMo-core's MoE blocks. Phase 1 validates construction and
-parameter accounting only. The routed forward pass requires OLMo-core's CUDA MoE
-kernels and was not exercised here. See [`docs/noeon/MOE_PLAN.md`](docs/noeon/MOE_PLAN.md).
+parameter accounting. A tiny MoE forward pass was also executed on a T4; the
+full `active_135m()` routed forward/backward has not been exercised. See
+[`docs/noeon/MOE_PLAN.md`](docs/noeon/MOE_PLAN.md).
+
+## Hugging Face artifacts
+
+- [Cortex-SuperLab/Noeon-core](https://huggingface.co/Cortex-SuperLab/Noeon-core) — source snapshot, docs, config and tokenizer.
+- [Cortex-SuperLab/Noeon-core-data](https://huggingface.co/datasets/Cortex-SuperLab/Noeon-core-data) — generated corpus and tokenized train/validation arrays.
+
+The Hugging Face model repository does not contain a trained checkpoint.
 
 ## Provenance and license
 
@@ -161,8 +169,10 @@ The Allen Institute for AI, also under Apache-2.0. See `NOTICE` and
 ## Limitations
 
 - No pretrained checkpoint and no completed pretraining run.
-- The T4 memory figure is analytic; it must be confirmed on a real T4.
-- MoE construction is validated; the MoE forward pass is not.
+- The T4 recipe memory figure is analytic; a separate two-step smoke test
+  measured 2.5236 GiB peak.
+- MoE construction and a tiny MoE forward pass are validated; the full
+  `active_135m()` MoE forward/backward is not.
 - The tokenizer corpus is a repository corpus, not a production pretraining
   corpus. Tokenizer quality is measured only by round-trip and compression
   checks, not by downstream task performance.
