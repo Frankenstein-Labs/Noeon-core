@@ -22,6 +22,11 @@ Phase 1.1 was first audited on CPU. The same suite and a full-size model audit
 were then executed on a Colab Tesla T4. The T4 figures below are measured; they
 are not estimates. The model was not pretrained.
 
+Colab's PyTorch 2.14.1 is outside the package's declared `torch>=2.10,<2.14`
+range. The T4 run used the repository through `PYTHONPATH` without reinstalling
+torch, and all tests passed; the dependency bound should still be revisited
+before publishing a T4-specific wheel.
+
 ## Test suite
 
 ```bash
