@@ -93,14 +93,15 @@ Parameter accounting:
 | Component | Parameters |
 | --- | ---: |
 | Token embedding | 7,340,032 |
-| 12 attention blocks | 38,567,424 |
-| 12 SwiGLU MLPs | 82,586,112 |
+| 12 attention blocks (projections + norms) | 38,567,424 |
+| 12 SwiGLU MLPs (projections + block norms) | 82,586,112 |
 | Final norm + LM head | 7,340,928 |
 | **Total** | **135,834,496** |
 | Non-embedding | 128,494,464 |
 
 The count is produced by OLMo-core's `TransformerConfig.num_params`, not by a
-hand-written estimate.
+hand-written estimate. The MLP row includes 10,752 block-normalization
+parameters; the projection-only MLP count is 82,575,360.
 
 ## Initialization
 
