@@ -9,10 +9,12 @@ documentation. The goal is a small, understandable, reproducible base for the
 NOEON model family, starting with a dense decoder-only model and leaving a
 concrete path to mixture-of-experts.
 
-> **Status: Phase 1 — architecture and mechanism.**
-> The reference model is randomly initialized. No pretraining run was executed
-> for this delivery, no checkpoint is published, and no benchmark score is
-> claimed. The Colab memory numbers are analytic estimates, not T4 measurements.
+> **Status: Phase 1 — architecture, mechanisms and one-epoch T4 training.**
+> The 135.8M dense model was trained for one epoch (106 optimizer steps,
+> 3,461,120 tokens) on a Tesla T4. The checkpoint is published at
+> https://huggingface.co/Cortex-SuperLab/Noeon-core. This is one pass over the
+> repository corpus, not a production pretraining run, and no benchmark score
+> is claimed.
 
 ## What is in the box
 
@@ -66,8 +68,9 @@ logits = model(ids)
 print(logits.shape)  # (1, seq_len, 8192)
 ```
 
-The model is randomly initialized. `NoeonTokenizer.load()` reads the committed
-artifact and never downloads a vocabulary.
+`NoeonTokenizer.load()` reads the committed artifact and never downloads a
+vocabulary. The model is randomly initialized by default; the one-epoch trained
+weights are available in the Hugging Face repository as `model.safetensors`.
 
 ## Tokenizer and data
 
@@ -97,7 +100,7 @@ activation checkpointing:
 | Tokens per optimizer step | 32,768 |
 | Optimizer | AdamW, lr 3e-4, cosine decay with warmup |
 | Estimated peak memory | **3.79 GiB** of a 15 GiB usable budget |
-| Measured on a T4 | **Smoke test only** — 2.5236 GiB peak for a 2×256 trainer run |
+| Measured on a T4 | **3.366 GiB** peak for the one-epoch run |
 
 ```bash
 # Print the parameter and memory report. This does not train.
@@ -109,9 +112,17 @@ python src/scripts/noeon/train_engineer.py
 # Evaluate the random-init baseline. This is not a trained model.
 python src/scripts/noeon/eval_engineer.py --seq-len 1024 --batch-size 4 --max-batches 20
 
-# Real training is explicit and requires CUDA.
+# Full one-epoch run over the available training tokens.
+python src/scripts/noeon/train_engineer.py --execute --one-epoch --checkpoint-dir runs/noeon-one-epoch
+
+# The 5,000-step recipe is also explicit and requires CUDA.
 python src/scripts/noeon/train_engineer.py --execute --max-steps 5000
 ```
+
+The completed one-epoch run used 106 optimizer steps, saw 3,461,120 training
+tokens, reached a final training loss of 3.0164 and a validation loss of 3.7978
+(perplexity 44.60) in 522 s on a Tesla T4. The checkpoint is at
+https://huggingface.co/Cortex-SuperLab/Noeon-core.
 
 The notebook `notebooks/noeon_engineer_colab_t4.ipynb` performs the same
 compatibility and mechanism checks. It does not start training.
@@ -157,7 +168,8 @@ full `active_135m()` routed forward/backward has not been exercised. See
 - [Cortex-SuperLab/Noeon-core](https://huggingface.co/Cortex-SuperLab/Noeon-core) — source snapshot, docs, config and tokenizer.
 - [Cortex-SuperLab/Noeon-core-data](https://huggingface.co/datasets/Cortex-SuperLab/Noeon-core-data) — generated corpus and tokenized train/validation arrays.
 
-The Hugging Face model repository does not contain a trained checkpoint.
+The model repository contains the one-epoch checkpoint (`model.safetensors`),
+its training summary and the source snapshot.
 
 ## Provenance and license
 
@@ -168,9 +180,10 @@ The Allen Institute for AI, also under Apache-2.0. See `NOTICE` and
 
 ## Limitations
 
-- No pretrained checkpoint and no completed pretraining run.
-- The T4 recipe memory figure is analytic; a separate two-step smoke test
-  measured 2.5236 GiB peak.
+- One-epoch checkpoint is published; no production pretraining run or
+  benchmark evaluation has been completed.
+- The T4 recipe memory figure is analytic; the one-epoch run measured
+  3.366 GiB peak.
 - MoE construction and a tiny MoE forward pass are validated; the full
   `active_135m()` MoE forward/backward is not.
 - The tokenizer corpus is a repository corpus, not a production pretraining

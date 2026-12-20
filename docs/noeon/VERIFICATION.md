@@ -273,10 +273,50 @@ The trainer was exercised on a tiny CPU model for two optimizer steps:
 This validates the loop mechanics. It is not a pretraining run and its loss
 values are not reported as model quality.
 
+## One-epoch T4 training run
+
+The dense 135.8M model was trained for one pass over the available training
+tokens on a Tesla T4:
+
+```bash
+python src/scripts/noeon/build_corpus.py
+python src/scripts/noeon/prepare_data.py --max-tokens 4000000
+python src/scripts/noeon/train_engineer.py --execute --one-epoch \
+  --checkpoint-dir /content/noeon-checkpoints --checkpoint-interval 10
+```
+
+Observed:
+
+| Item | Value |
+| --- | ---: |
+| Optimizer steps | 106 |
+| Epochs | 1 |
+| Training tokens | 3,461,120 |
+| Validation tokens | 35,864 |
+| Tokens seen | 3,473,408 |
+| Final training loss | 3.0164 |
+| Validation loss | 3.7978 |
+| Validation perplexity | 44.60 |
+| Validation bits per token | 5.4791 |
+| Peak allocated memory | 3.366 GiB |
+| Wall time | 521.951 s |
+| Device | Tesla T4, fp16 |
+
+The checkpoint was exported to `model.safetensors` (543,353,496 bytes) and
+uploaded to https://huggingface.co/Cortex-SuperLab/Noeon-core. Reloading the
+uploaded file into a fresh `NoeonDenseConfig` gave 135,834,496 parameters, 135
+state tensors, zero missing keys and zero unexpected keys. A forward pass on a
+short prompt produced finite logits of shape `(1, 10, 8192)`.
+
+This is a complete pass over the repository corpus, not a production
+pretraining run. It is not a benchmark and no model-quality claim follows from
+the loss values.
+
 ## What was not done
 
-- No pretraining run on the full corpus; only two optimizer steps as a smoke test.
-- No checkpoint published; the smoke checkpoint existed only on the ephemeral Colab VM.
+- No production pretraining run; the completed run is one epoch over a small
+  repository corpus.
+- No 5,000-step recipe run; that schedule would repeat the corpus about 47 times.
 - No full `active_135m()` MoE forward/backward pass.
 - No downstream benchmark or task evaluation.
 - No claim that the tokenizer is better than any other tokenizer.
@@ -300,6 +340,8 @@ python src/scripts/noeon/train_tokenizer.py --rebuild-corpus
 python src/scripts/noeon/prepare_data.py
 python src/scripts/noeon/colab_report.py
 python src/scripts/noeon/train_engineer.py
+python src/scripts/noeon/train_engineer.py --execute --one-epoch \
+  --checkpoint-dir runs/noeon-one-epoch
 python src/scripts/noeon/eval_engineer.py --seq-len 128 --batch-size 1 --max-batches 1
 pytest src/test/noeon -q
 ```
