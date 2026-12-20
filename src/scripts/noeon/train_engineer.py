@@ -41,6 +41,10 @@ def _main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("--execute", action="store_true", help="Run real training (requires CUDA).")
     parser.add_argument("--device", type=str, default=None)
     parser.add_argument("--max-steps", type=int, default=None)
+    parser.add_argument("--one-epoch", action="store_true", help="Train for one pass over the training tokens.")
+    parser.add_argument("--warmup-steps", type=int, default=None)
+    parser.add_argument("--eval-interval", type=int, default=None)
+    parser.add_argument("--eval-batches", type=int, default=None)
     parser.add_argument("--checkpoint-dir", type=Path, default=None)
     parser.add_argument("--checkpoint-interval", type=int, default=500)
     parser.add_argument("--seed", type=int, default=0)
@@ -64,6 +68,21 @@ def _main(argv: Iterable[str] | None = None) -> int:
     config = ColabT4Config(model=model_config, seed=args.seed)
     train_dataset = NoeonTokenDataset.from_npy(train_path, config.seq_len, train=True, seed=args.seed)
     val_dataset = NoeonTokenDataset.from_npy(val_path, config.seq_len, train=False)
+
+    if args.one_epoch:
+        config.max_steps = config.steps_for_tokens(train_dataset.num_tokens)
+    if args.max_steps is not None:
+        config.max_steps = args.max_steps
+    if args.warmup_steps is not None:
+        config.warmup_steps = args.warmup_steps
+    elif args.one_epoch:
+        config.warmup_steps = max(1, config.max_steps // 10)
+    if args.eval_interval is not None:
+        config.eval_interval = args.eval_interval
+    elif args.one_epoch:
+        config.eval_interval = max(1, config.max_steps // 10)
+    if args.eval_batches is not None:
+        config.eval_batches = args.eval_batches
 
     device = torch.device(args.device) if args.device else torch.device(
         "cuda" if torch.cuda.is_available() else "cpu"
@@ -92,13 +111,21 @@ def _main(argv: Iterable[str] | None = None) -> int:
 
     if args.execute:
         history = trainer.fit(
-            max_steps=args.max_steps or config.max_steps,
+            max_steps=config.max_steps,
             checkpoint_dir=args.checkpoint_dir,
             checkpoint_interval=args.checkpoint_interval,
         )
+        final_eval = trainer.evaluate(max_batches=config.eval_batches)
+        if args.checkpoint_dir is not None:
+            trainer.save_checkpoint(args.checkpoint_dir / "final.pt")
         print(
             json.dumps(
-                {"executed": True, "steps": len(history), "last": history[-1]},
+                {
+                    "executed": True,
+                    "steps": len(history),
+                    "last": history[-1],
+                    "final_eval": final_eval.as_dict() if final_eval else None,
+                },
                 indent=2,
                 sort_keys=True,
             )
